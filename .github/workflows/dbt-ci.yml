@@ -1,0 +1,47 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dbt-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: airflow
+          POSTGRES_PASSWORD: airflow
+          POSTGRES_DB: claims_warehouse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U airflow -d claims_warehouse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dbt
+        run: pip install dbt-postgres
+
+      - name: Create dbt profile (CI only, throwaway database)
+        run: |
+          mkdir -p ~/.dbt
+          cp dbt/claims_project/profiles.yml.example ~/.dbt/profiles.yml
+
+      - name: dbt seed, run and test
+        working-directory: dbt/claims_project
+        run: |
+          dbt seed
+          dbt run
+          dbt test
